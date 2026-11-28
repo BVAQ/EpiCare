@@ -1,0 +1,706 @@
+{
+  "components": {
+    "schemas": {
+      "AppEnv": {
+        "enum": [
+          "development",
+          "test",
+          "staging",
+          "production"
+        ],
+        "title": "AppEnv",
+        "type": "string"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable error code, e.g. `not_found`.",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "message": {
+            "description": "Human-readable message; do not parse.",
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Correlates with server logs and the X-Request-ID header.",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "The only error shape the API ever returns.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "LivenessResponse": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "LivenessResponse",
+        "type": "object"
+      },
+      "MetaResponse": {
+        "properties": {
+          "commit_sha": {
+            "title": "Commit Sha",
+            "type": "string"
+          },
+          "env": {
+            "$ref": "#/components/schemas/AppEnv"
+          },
+          "name": {
+            "default": "epicare-api",
+            "title": "Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "env",
+          "commit_sha",
+          "roles"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "properties": {
+          "components": {
+            "additionalProperties": {
+              "enum": [
+                "ok",
+                "error"
+              ],
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "components"
+        ],
+        "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "Role": {
+        "description": "Keep in sync with apps/web/src/types/role.ts (the OpenAPI schema exposes it too).",
+        "enum": [
+          "PARENT_GUARDIAN",
+          "NEUROLOGIST",
+          "NURSE",
+          "EEG_TECHNICIAN",
+          "DEPARTMENT_MANAGER",
+          "SYSTEM_ADMIN",
+          "BACKUP_ADMIN"
+        ],
+        "title": "Role",
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "JWT access token. Dán chuỗi token, không kèm tiền tố Bearer.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "name": "EpiCare engineering team"
+    },
+    "description": "\nAPI **nội bộ** của EpiCare, nền tảng theo dõi động kinh nhi khoa theo chiều dọc\n(cổng bệnh viện và ứng dụng cho phụ huynh).\n\n> ⚠️ **Mọi output AI** (đoạn co giật trên EEG, chỉ số nguy cơ DRE, tóm tắt trước khám)\n> **đều ở trạng thái `PENDING` chờ bác sĩ duyệt**; chúng không phải kết luận lâm sàng.\n\n* Xác thực: bấm **Authorize**, dán JWT access token (không kèm tiền tố `Bearer`).\n* Mọi lỗi dùng một dạng: `{\"error\": {code, message, request_id, details}}`.\n* Mọi response có header `X-Request-ID`; gửi UUID của bạn để đối chiếu log.\n",
+    "license": {
+      "name": "Proprietary. Internal use only"
+    },
+    "title": "EpiCare API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "system_get_meta",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "bad_request",
+                    "details": {},
+                    "message": "Request is not valid for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Yêu cầu không hợp lệ về mặt nghiệp vụ."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "details": {},
+                    "message": "Invalid or expired token",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Thiếu token, token sai hoặc đã hết hạn."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "details": {},
+                    "message": "Insufficient role for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Vai trò hoặc phạm vi truy cập không cho phép thao tác này."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "details": {},
+                    "message": "Not Found",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Không tìm thấy tài nguyên."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "details": {},
+                    "message": "Resource was modified by another request",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Xung đột với trạng thái hiện tại của tài nguyên."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "details": {
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "page"
+                          ],
+                          "msg": "Field required",
+                          "type": "missing"
+                        }
+                      ]
+                    },
+                    "message": "Request validation failed",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dữ liệu đầu vào không qua được kiểm tra hợp lệ."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "details": {},
+                    "message": "Internal server error",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Lỗi hệ thống; tra log theo request_id."
+          }
+        },
+        "security": [
+          {},
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Build and runtime metadata",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "system_get_health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "bad_request",
+                    "details": {},
+                    "message": "Request is not valid for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Yêu cầu không hợp lệ về mặt nghiệp vụ."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "details": {},
+                    "message": "Invalid or expired token",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Thiếu token, token sai hoặc đã hết hạn."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "details": {},
+                    "message": "Insufficient role for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Vai trò hoặc phạm vi truy cập không cho phép thao tác này."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "details": {},
+                    "message": "Not Found",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Không tìm thấy tài nguyên."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "details": {},
+                    "message": "Resource was modified by another request",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Xung đột với trạng thái hiện tại của tài nguyên."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "details": {
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "page"
+                          ],
+                          "msg": "Field required",
+                          "type": "missing"
+                        }
+                      ]
+                    },
+                    "message": "Request validation failed",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dữ liệu đầu vào không qua được kiểm tra hợp lệ."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "details": {},
+                    "message": "Internal server error",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Lỗi hệ thống; tra log theo request_id."
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "system_get_readiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "bad_request",
+                    "details": {},
+                    "message": "Request is not valid for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Yêu cầu không hợp lệ về mặt nghiệp vụ."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "details": {},
+                    "message": "Invalid or expired token",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Thiếu token, token sai hoặc đã hết hạn."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "details": {},
+                    "message": "Insufficient role for this operation",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Vai trò hoặc phạm vi truy cập không cho phép thao tác này."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "details": {},
+                    "message": "Not Found",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Không tìm thấy tài nguyên."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "details": {},
+                    "message": "Resource was modified by another request",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Xung đột với trạng thái hiện tại của tài nguyên."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "details": {
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "page"
+                          ],
+                          "msg": "Field required",
+                          "type": "missing"
+                        }
+                      ]
+                    },
+                    "message": "Request validation failed",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dữ liệu đầu vào không qua được kiểm tra hợp lệ."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "details": {},
+                    "message": "Internal server error",
+                    "request_id": "3f2b8c1e-7d4a-4e2b-9c11-5a6f0d2e8b47"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Lỗi hệ thống; tra log theo request_id."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Postgres hoặc Redis chưa sẵn sàng."
+          }
+        },
+        "summary": "Readiness probe (Postgres + Redis)",
+        "tags": [
+          "system"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "Local (docker compose)",
+      "url": "http://localhost:8000"
+    },
+    {
+      "description": "Staging",
+      "url": "https://staging-api.epicare.invalid"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Tài khoản, vai trò, phiên, phê duyệt quyền truy cập.",
+      "name": "identity"
+    },
+    {
+      "description": "Hồ sơ bệnh nhân, liên kết người giám hộ, nhật ký tại nhà.",
+      "name": "patient"
+    },
+    {
+      "description": "Đơn thuốc, tuân thủ, kế hoạch xử lý cơn.",
+      "name": "medication"
+    },
+    {
+      "description": "Chỉ định điều trị, lịch hẹn, cảnh báo lâm sàng.",
+      "name": "care-orders"
+    },
+    {
+      "description": "Tin nhắn, thông báo, nội dung giáo dục.",
+      "name": "messaging"
+    },
+    {
+      "description": "Bản ghi EEG, job AI, kết quả chờ bác sĩ duyệt.",
+      "name": "eeg-ai"
+    },
+    {
+      "description": "Quản trị hệ thống, audit, sao lưu, cấu hình.",
+      "name": "admin"
+    },
+    {
+      "description": "Health check, readiness, metadata của API.",
+      "name": "system"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# Contributors work on Windows, macOS and Linux; LF everywhere keeps
+# prettier/ruff and shell scripts inside Linux containers consistent.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.edf binary

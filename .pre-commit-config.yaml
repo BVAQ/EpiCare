@@ -1,0 +1,65 @@
+# Install once: `uvx pre-commit install` (or `pipx install pre-commit && pre-commit install`).
+# mypy/eslint/prettier run from each app's own toolchain (uv / pnpm) so the
+# versions match CI and `make lint` exactly; run `make install` first.
+default_install_hook_types: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        # EEG/video samples belong in object storage, never in git.
+        args: [--maxkb=1024]
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^apps/(api|ai)/
+      - id: ruff-format
+        files: ^apps/(api|ai)/
+
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: forbid committing .env files
+        entry: ".env files hold secrets; use .env.example for templates"
+        language: fail
+        files: (^|/)\.env(\.[^/]*)?$
+        exclude: (^|/)\.env\.example$
+
+      - id: mypy-api
+        name: mypy (apps/api)
+        entry: uv run --directory apps/api mypy
+        language: system
+        files: ^apps/api/(src|scripts)/.*\.py$
+        pass_filenames: false
+
+      - id: mypy-ai
+        name: mypy (apps/ai)
+        entry: uv run --directory apps/ai mypy
+        language: system
+        files: ^apps/ai/src/.*\.py$
+        pass_filenames: false
+
+      - id: eslint-web
+        name: eslint (apps/web)
+        entry: pnpm -C apps/web exec eslint --max-warnings=0
+        language: system
+        files: ^apps/web/.*\.(ts|tsx|js)$
+        pass_filenames: false
+
+      - id: prettier-web
+        name: prettier (apps/web)
+        entry: pnpm -C apps/web exec prettier --check .
+        language: system
+        files: ^apps/web/
+        pass_filenames: false
